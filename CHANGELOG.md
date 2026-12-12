@@ -1,5 +1,15 @@
 # Changelog
 
+## Fork 1.0 - 2026-12-12
+
+- **YouTube 4.1.23 client patches**: legacy GData and device-registration traffic go to the local
+  proxy, targetSdk is raised to 24 with cleartext traffic enabled, and in-app search works again.
+- **360p playback prefers Invidious**: the proxy redirects the legacy client to the instance's
+  progressive MP4 instead of a token-gated googlevideo stream.
+- **`/search?q=`** is available as an alias of the existing GData search route.
+- **`tools/align_apk.py`** stores and aligns `resources.arsc` for the targetSdk 33 proxy APK.
+- Released signed `youtube_patched_signed.apk` and `ytproxy_patched_signed.apk` assets.
+
 ## 0.41 - 2026-11-02
 
 - **A list of Invidious instances** can be set in Settings -> Playback: a link to a JSON list (its

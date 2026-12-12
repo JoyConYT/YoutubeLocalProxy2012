@@ -1,9 +1,293 @@
-# YouTube Proxy for Android
+# YouTube Proxy for Android — Legacy 4.1.23 Fork
 
 An Android HTTP proxy that provides legacy YouTube Data API-style Atom feeds and
 redirects supported playback requests to YouTube's media servers. It is designed
 to run on-device, including older phones. Video data is streamed directly from
 YouTube; the app does not download or transcode video.
+
+> **Fork note.** This is a fork of
+> [Basket5125/YoutubeLocalProxy](https://github.com/Basket5125/YoutubeLocalProxy)
+> that keeps the 2013-era **YouTube 4.1.23** Android client working. It ships
+> patched, signed APKs for both the client and the proxy, plus the patch files
+> for the client and the patched proxy source. Upstream remains the place for
+> the proxy itself; the fork-specific work is the client compatibility and
+> playback path described below.
+
+## What this fork changes
+
+The bundled APKs are built from **YouTube Proxy 0.5** and the classic
+**YouTube 4.1.23** client. The patches are:
+
+**YouTube 4.1.23 (`com.google.android.youtubeold`)**
+
+- All legacy GData traffic goes to the on-device proxy at
+  `http://127.0.0.1:8080`, using `encodedAuthority()` so the `host:port` pair
+  survives URI parsing.
+- Device registration goes to
+  `http://127.0.0.1:8080/youtube/accounts/registerDevice`.
+- `targetSdkVersion` is raised to 24 and `android:usesCleartextTraffic="true"`
+  is set, so HTTP to localhost is allowed on modern Android.
+- In-app search is fixed: the `android.app.default_searchable` component is now
+  an absolute class name (the package rename used to break the search intent),
+  and the searchable suggestion authority matches the manifest provider.
+
+**Proxy (`net.truehosting.ytproxy`)**
+
+- `android:usesCleartextTraffic="true"` — the targetSdk 33 build was silently
+  blocking every HTTP request to an Invidious instance, which is why it always
+  fell back to token-gated googlevideo links.
+- **360p playback now prefers an Invidious progressive MP4.** Both the explicit
+  `height=360` path and the default 360p path call
+  `InvidiousLookup.progressiveUrl()` and redirect there before asking YouTube.
+  If the instance cannot answer, the old YouTube path is used.
+- **`/search?q=...`** is registered as an alias of the existing Innertube search
+  handler. The original GData route still works:
+  `/feeds/api/videos?q=...`.
+- Working defaults are baked into `assets/config.json`:
+  `"playback_mode": "360p"` and
+  `"invidious_instance": "http://109.66.233.145"`.
+- The APK is re-aligned because targetSdk 33 requires `resources.arsc` to be
+  stored uncompressed and on a 4-byte boundary.
+
+The short version of why this was needed: without a PO token YouTube serves the
+first minute of most adaptive streams and then answers `403`. Invidious instances
+proxy the whole progressive 360p MP4, so the old client gets a plain
+`200/206 video/mp4` response and can play and seek normally. Direct YouTube
+links and the experimental 720p mux still hit the PO-token limit, so 360p
+progressive is the reliable path.
+
+## Ready-to-install APKs
+
+Download both APKs from the
+[v1.0 release](https://github.com/JoyConYT/YoutubeLocalProxy2012/releases/tag/main):
+
+| File | Package | Built from |
+| --- | --- | --- |
+| `youtube_patched_signed.apk` | `com.google.android.youtubeold` | YouTube 4.1.23, targetSdk 24 |
+| `ytproxy_patched_signed.apk` | `net.truehosting.ytproxy` | YouTube Proxy 0.5 |
+
+Checksums (MD5):
+
+```text
+f1c8afc7e44dcb87257e61ddfb60b5af  youtube_patched_signed.apk
+e31567023f63fae7820054f517584d75  ytproxy_patched_signed.apk
+```
+
+Both APKs are signed with a local test key (`ytpatch`). The keystore is not
+committed to this repository. If you rebuild with a different key, uninstall the
+previous build first (that clears app data); `adb install -r` only updates an APK
+with the same signing key.
+
+## Quick start
+
+1. Connect the phone with USB debugging enabled.
+2. Install the patched YouTube client:
+
+   ```sh
+   adb install -r youtube_patched_signed.apk
+   ```
+
+   The patched client uses the package `com.google.android.youtubeold`, so it can
+   coexist with the stock YouTube app. If a differently signed build of that
+   package is already installed, uninstall it first; that wipes the app's data.
+
+3. Install the proxy. If the author-signed upstream proxy is already installed,
+   Android will refuse the update because the signatures differ. Uninstall it
+   once:
+
+   ```sh
+   adb uninstall net.truehosting.ytproxy   # first install only
+   adb install ytproxy_patched_signed.apk
+   ```
+
+   The working settings are baked in, so nothing needs to be re-entered after the
+   uninstall.
+
+4. Open **YouTube Proxy** and leave **Proxy enabled** on. The server listens on
+   port `8080`.
+5. Open YouTube and browse. Feeds, search, watch pages, and 360p playback should
+   work over the local proxy.
+
+To test the proxy from the host:
+
+```sh
+adb forward tcp:18080 tcp:8080
+
+# search (new alias)
+curl -s "http://127.0.0.1:18080/search?q=injustice+3+trailer&max-results=3"
+
+# legacy GData search (same handler)
+curl -s "http://127.0.0.1:18080/feeds/api/videos?q=injustice+3+trailer"
+
+# a playback redirect; expect 302 to an Invidious MP4
+curl -sD - -o /dev/null "http://127.0.0.1:18080/video/dQw4w9WgXcQ"
+```
+
+## Search API
+
+The proxy exposes the same search twice:
+
+```text
+GET /search?q=search+terms
+GET /feeds/api/videos?q=search+terms
+```
+
+Both return the legacy GData Atom feed (`application/atom+xml`), the format the
+4.1.23 client parses. Supported parameters:
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Search terms (required) |
+| `max-results` | Results per page, default 20, up to 50 |
+| `limit` | Alias for `max-results` |
+| `start-index` | 1-based index of the first result |
+
+`/search` was added in this fork as a route alias; it uses the exact same
+`InnertubeEndpoint("search")` code as the GData path, so pages, caching, and
+continuation links behave the same.
+
+## Playback in this fork
+
+- **Default:** 360p video with audio. The proxy asks the configured Invidious
+  instance for `/api/v1/videos/{id}?local=true` and redirects the client to the
+  progressive `formatStreams[0]` URL (`itag 18`). The instance serves the file;
+  the phone does not download or transcode it.
+- **720p / mux:** the upstream experimental mode is still present, but YouTube's
+  adaptive streams need a proof-of-origin token for more than the first minute.
+  When the proxy cannot verify the full stream, it falls back to 360p. This is
+  expected, not a regression.
+- **Invidious instance:** the baked default is `http://109.66.233.145`. Public
+  instances die often; change the instance in **Settings → Playback** or edit
+  `invidious_instance` in `config.json`. The instance list fallback is
+  `http://144.31.189.129/notPipe.json`.
+
+If a video does not start, check what the proxy returned:
+
+```sh
+adb logcat -s ProxyServer Invidious VideoRedirect Mp4Mux
+```
+
+## Verified on-device
+
+The two release APKs were tested together on the same Android device, with the
+proxy listening on port `8080`:
+
+- Home, search, watch pages, and related videos load through the local proxy.
+- 360p playback returns `200`/`206` from the Invidious progressive MP4 and can
+  seek normally.
+- In-app search submits from both the stock Samsung keyboard and a custom
+  keyboard, and results show thumbnails, channels, ages, and view counts.
+- `/search` returns `application/atom+xml` with the same entries as the legacy
+  `/feeds/api/videos?q=` route.
+
+## Rebuilding the APKs
+
+These instructions rebuild the two APKs with `apktool`. The proxy Java source
+is also in this repository and already contains the fork changes. The YouTube
+side is shipped as the small set of changed files in `patches/youtube/`, not as
+a full decompiled tree.
+
+### Prerequisites
+
+- JDK 11 or 17.
+- [apktool](https://apktool.org/) 3.0.x, as `apktool.jar` in the repository
+  root.
+- [uber-apk-signer](https://github.com/patrickfav/uber-apk-signer) 1.3.x for
+  v1/v2/v3 signing, as `uber-apk-signer.jar` in the repository root.
+- Android platform-tools (`adb`).
+- A keystore. To create the same kind of local test key:
+
+  ```sh
+  keytool -genkeypair -keystore ytpatch.keystore -alias ytpatch \
+    -storepass android -keypass android -keyalg RSA -keysize 2048 \
+    -validity 10000 \
+    -dname "CN=YouTubeLocalPatch, OU=Local, O=Local, C=US"
+  ```
+
+### YouTube 4.1.23
+
+Start from a stock YouTube 4.1.23 APK and copy the fork patch files over the
+decompiled tree:
+
+```sh
+apktool d youtube_4.1.23.apk -o youtube_4.1.23
+cp -a patches/youtube/. youtube_4.1.23/
+
+java -jar apktool.jar b youtube_4.1.23 -o youtube_patched.apk
+
+jarsigner -keystore ytpatch.keystore -storepass android -keypass android \
+  -signedjar youtube_patched_signed.apk youtube_patched.apk ytpatch
+
+adb install -r youtube_patched_signed.apk
+```
+
+`targetSdkVersion` is 24, so the `resources.arsc` alignment rule that applies to
+targetSdk 30+ does not block installation.
+
+### Proxy
+
+The Java source is in `app/`; the Gradle build below produces the same fork
+changes. To rebuild the released APK with `apktool`, decompile the release APK
+first:
+
+```sh
+apktool d ytproxy_patched_signed.apk -o ytproxy_decomp
+```
+
+The proxy is targetSdk 33, so `resources.arsc` must be stored uncompressed and
+4-byte aligned. `apktool` stores it uncompressed but does not align it; run the
+helper, then sign with `--skipZipAlign`:
+
+```sh
+java -jar apktool.jar b ytproxy_decomp -o ytproxy_patched.apk
+
+python3 tools/align_apk.py ytproxy_patched.apk ytproxy_aligned.apk
+
+java -jar uber-apk-signer.jar -a ytproxy_aligned.apk \
+  --ks ytpatch.keystore --ksAlias ytpatch \
+  --ksPass android --ksKeyPass android \
+  --skipZipAlign --overwrite
+
+adb install -r ytproxy_aligned.apk
+```
+
+If you have Android SDK build-tools, `zipalign -p -f 4` can be used instead of
+the Python helper; signing is still done afterwards.
+
+### Patch map
+
+| Target | File | Change |
+| --- | --- | --- |
+| YouTube APK | `patches/youtube/AndroidManifest.xml` | `targetSdkVersion 24`, `usesCleartextTraffic="true"`, absolute `default_searchable` component |
+| YouTube APK | `patches/youtube/res/xml/searchable.xml` | suggestion authority → `com.google.android.youtubeoldoldold.SuggestionProvider` |
+| YouTube APK | `patches/youtube/smali/.../GDataRequestFactory.smali` | `https` → `http`; authority → `127.0.0.1:8080` via `encodedAuthority()` |
+| YouTube APK | `patches/youtube/smali/.../core/b/j.smali` | `registerDevice` URLs → `http://127.0.0.1:8080/youtube/accounts/registerDevice` |
+| Proxy APK | `AndroidManifest.xml` | `usesCleartextTraffic="true"` |
+| Proxy APK | `smali/com/viitube/proxy/VideoRedirectEndpoint.smali` | 360p paths try `InvidiousLookup.progressiveUrl()` before YouTube |
+| Proxy APK | `smali/com/viitube/proxy/ProxyServer.smali` | register `/search` → `InnertubeEndpoint("search")` |
+| Proxy APK | `assets/config.json` | baked `playback_mode` and `invidious_instance` defaults |
+| Proxy APK | `resources.arsc` | stored uncompressed and 4-byte aligned before signing |
+| Proxy source | `app/src/main/java/com/viitube/proxy/ProxyServer.java` | `/search` route |
+| Proxy source | `app/src/main/java/com/viitube/proxy/VideoRedirectEndpoint.java` | 360p prefers the Invidious progressive file |
+| Proxy source | `app/src/main/AndroidManifest.xml` | `usesCleartextTraffic="true"` |
+| Proxy source | `app/src/main/assets/config.json` | baked `playback_mode` and `invidious_instance` defaults |
+
+## Known limitations of this fork
+
+- Deep links such as `vnd.youtube:VIDEO_ID` still show a network error: the
+  proxy does not serve the `/watch` HTML page. Open videos from the home feed,
+  search results, or related videos instead.
+- Comments return HTTP `500` on a few videos. Playback and search are unaffected.
+- 720p muxing is best-effort and can fall back to 360p because of the PO-token
+  limit described above.
+- The baked Invidious instance is a public host and may go down. Point the
+  setting at an instance you trust.
+- The APKs are signed with a local test key. Do not use them for anything
+  security-sensitive, and uninstall the upstream-signed proxy before installing
+  this build.
+- YouTube is a trademark of Google LLC. This project is not affiliated with or
+  endorsed by Google. The patched YouTube APK is provided for personal
+  preservation/testing; distribute it only where you have the right to do so.
 
 ## Features
 
@@ -32,6 +316,11 @@ cannot be resolved by this app.
 The Gradle Wrapper pins Gradle 7.5. The Android Gradle Plugin is 7.4.2.
 
 ## Build a release APK
+
+Upstream prebuilt proxy APKs are on the upstream releases page. For the two
+patched APKs used by this fork (including the `resources.arsc` alignment step),
+see [Rebuilding the APKs](#rebuilding-the-apks) above. To build the proxy from
+the upstream Gradle project instead:
 
 On macOS or Linux:
 
@@ -112,7 +401,8 @@ upload.
 
 Video search (`/feeds/api/videos?q=`) supports `start-index` and `max-results`
 (default 20, up to 50) and links the next page; while one page is shown, the
-next page and its metadata are loaded in the background. Loaded search pages,
+next page and its metadata are loaded in the background. The same handler is
+also reachable at `/search?q=` in this fork. Loaded search pages,
 playlist pages and uploads are kept in memory for 10-30 minutes, so later pages
 continue where the previous request stopped. Finished feeds are cached on disk:
 search 30 minutes, uploads and activity 10 minutes, playlists 15 minutes,
@@ -122,6 +412,7 @@ Example endpoints:
 
 ```text
 /feeds/api/videos?q=search+terms
+/search?q=search+terms
 /feeds/api/users/UC_CHANNEL_ID
 /feeds/api/users/UC_CHANNEL_ID/uploads
 /feeds/api/users/UC_CHANNEL_ID/playlists
@@ -352,6 +643,13 @@ redirects and the protobuf player answer, and is kept for ten minutes. Leave the
 use YouTube directly, as before. Public instances often refuse requests from outside their own
 network, so an instance of your own is the reliable choice.
 
+In this fork, the 360p redirect goes straight to the instance's progressive `formatStreams` URL
+(usually itag 18), so the legacy 4.1.23 client receives a plain MP4 instead of a googlevideo
+redirect. That is the path that makes playback work without a PO token.
+
+> The bundled 0.5 APK predates the SABR client; the SABR section below describes current
+> upstream main and is kept for reference.
+
 **SABR** is a playback format of its own, for the apps from version 11. It is how YouTube's own
 apps fetch media today: instead of a link to a file, the server is asked over `POST` which
 streams are wanted and from which moment, and answers with a stream of parts (UMP) carrying the
@@ -377,7 +675,7 @@ The **Playback format** setting gains **Select in app** while an Invidious insta
 **or** the phone mints a proof-of-origin token (Android 6 and newer), because both are ways to
 read a stream above 360p to its end; with a token the qualities come from YouTube's own answer
 and the quality chosen in the app is muxed out of YouTube's own streams, with no instance in
-between. It: the player
+between. The player
 answer then lists every quality the instance has (360p straight from YouTube, the higher ones
 muxed by this proxy), so the choice is made in the app's own quality menu. A link this proxy
 writes carries the quality in `?q=720`; the legacy clients can ask with `fmt=22` instead. The
@@ -563,13 +861,40 @@ turn every read into a string twice the size of the answer.
 
 ## Project layout
 
+Fork artifacts in this repository:
+
+- `app/` — proxy source; the fork changes are already applied to it.
+- `patches/youtube/` — files copied over a stock YouTube 4.1.23 tree.
+- `tools/align_apk.py` — ZIP realignment helper for the targetSdk 33 proxy APK.
+- `tools/protoc_java.py` — upstream protobuf generator.
+- `README.md`, `LICENCE.MD`.
+
+Release assets (not committed; see [Ready-to-install APKs](#ready-to-install-apks)):
+
+- `youtube_patched_signed.apk`
+- `ytproxy_patched_signed.apk`
+
+The local test keystore (`ytpatch.keystore`) is intentionally not committed.
+Create your own as shown in [Prerequisites](#prerequisites) if you rebuild.
+
+Upstream project layout (for reference):
+
 - `app/src/main/java/` — Android app and proxy implementation.
 - `app/src/main/assets/` — default configuration and XML feed templates.
 - `app/src/main/proto/` — protobuf messages of the Innertube API.
 - `app/src/main/java/com/viitube/proxy/proto/` — Java code generated from them.
-- `tools/protoc_java.py` — the generator.
 - `gradle/wrapper/` — pinned Gradle Wrapper.
+
+## Credits
+
+- Upstream project: [Basket5125/YoutubeLocalProxy](https://github.com/Basket5125/YoutubeLocalProxy) (MIT).
+- Protobuf message layouts: [Basket5125/gdatav2innertube](https://github.com/Basket5125/gdatav2innertube).
+- [Invidious](https://invidious.io/) and the public instances that serve progressive playback.
+- [apktool](https://apktool.org/), [uber-apk-signer](https://github.com/patrickfav/uber-apk-signer), and Android platform-tools.
+- Fork-specific patches, rebuilds, and device testing: the fork maintainers.
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE.MD file for details.
+This project is licensed under the MIT License - see the [LICENCE.MD](LICENCE.MD) file for details.
+The upstream project is Copyright (c) 2026; the fork modifications are released under the
+same MIT terms.

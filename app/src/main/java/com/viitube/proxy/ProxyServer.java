@@ -103,6 +103,8 @@ public class ProxyServer extends NanoHTTPD {
         register("/feeds/api/channels", new ChannelSearchEndpoint());
         register("/feeds/api/channels/*", new ChannelEndpoint("channel"));
         register("/feeds/api/videos", new InnertubeEndpoint("search"));
+        // Fork alias: the same GData search answer at a short, documented path.
+        register("/search", new InnertubeEndpoint("search"));
         register("/complete/search", new InnertubeEndpoint("suggestions"));
         register("/feeds/api/videos/*/comments", new InnertubeEndpoint("comments"));
         // Subtitles: the list of tracks of a video and the tracks themselves.

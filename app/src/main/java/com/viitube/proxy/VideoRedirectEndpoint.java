@@ -279,7 +279,10 @@ public class VideoRedirectEndpoint implements Endpoint {
         if ("mux1080".equals(mode) && wanted == 720) appCapsAt720 = true;
         if ("select".equals(mode) && wanted > 0) lastSelected = wanted;
         if (wanted == 360) {
-            // 360p plays straight from YouTube, with no instance in between.
+            // This fork prefers the Invidious progressive file: it is not limited to the first
+            // minute the way YouTube's adaptive links are without a PO token.
+            String instance360 = InvidiousLookup.progressiveUrl(videoId, config);
+            if (instance360 != null) return redirectTo(instance360);
             JSONObject direct = PlayerLookup.fetchPlaybackPlayer(videoId, config, "360p");
             String url360 = PlayerLookup.findProgressive360pUrl(direct);
             if (url360 != null) return redirectTo(url360);
@@ -317,6 +320,12 @@ public class VideoRedirectEndpoint implements Endpoint {
                         + "; falling back to 360p: " + e);
                 mode = "360p";
             }
+        }
+        if ("360p".equals(mode)) {
+            // Same preference when the request did not name a quality, including after a
+            // failed 720p/1080p mux.
+            String instance360 = InvidiousLookup.progressiveUrl(videoId, config);
+            if (instance360 != null) return redirectTo(instance360);
         }
         JSONObject player = PlayerLookup.fetchPlaybackPlayer(videoId, config, mode);
         String url = PlayerLookup.findModeUrl(player, mode);
