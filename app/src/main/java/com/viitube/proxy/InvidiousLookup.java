@@ -124,7 +124,14 @@ final class InvidiousLookup {
 
     static String progressiveUrl(String videoId, Config config) {
         Streams streams = streams(videoId, config);
-        return streams == null || streams.progressive.isEmpty() ? null : streams.progressive;
+        if (streams == null || streams.progressive.isEmpty()) return null;
+        if (HttpClient.isReachable(streams.progressive)) return streams.progressive;
+        // The link went stale while it sat in the cache. Drop it and let the race try the other
+        // instances instead of redirecting the player to a URL that answers 401/403.
+        forget(videoId);
+        streams = streams(videoId, config);
+        if (streams == null || streams.progressive.isEmpty()) return null;
+        return HttpClient.isReachable(streams.progressive) ? streams.progressive : null;
     }
 
     /** The video and audio of one quality, ready for the muxer of this proxy. */
@@ -341,6 +348,14 @@ final class InvidiousLookup {
         absolutize(adaptive, instance);
         String progressive = bestFormat(answer.optJSONArray("formatStreams"));
         if (progressive != null) streams.progressive = progressive;
+        // A link can be present in the answer but still be unusable, for example when the
+        // instance's media host has since been put behind HTTP authentication. Reject the whole
+        // answer so the race moves on to an instance that actually serves the file.
+        if (!streams.progressive.isEmpty() && !HttpClient.isReachable(streams.progressive)) {
+            android.util.Log.i(TAG, "Streams of " + videoId + " at " + instance
+                    + " point at an unreachable progressive file");
+            return null;
+        }
         streams.adaptive = adaptive;
         JSONObject audio = pickAudio(adaptive, config.getString("audio_quality", "high"));
         if (audio != null) {

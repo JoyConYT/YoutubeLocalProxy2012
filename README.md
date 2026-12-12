@@ -40,6 +40,12 @@ The bundled APKs are built from **YouTube Proxy 0.5** and the classic
   `height=360` path and the default 360p path call
   `InvidiousLookup.progressiveUrl()` and redirect there before asking YouTube.
   If the instance cannot answer, the old YouTube path is used.
+- **Dead progressive links are skipped.** Before a stream URL is handed to the
+  player, the proxy asks for its first byte (`Range: bytes=0-0`). An instance
+  whose link answers 401/403 or times out loses the lookup race, and a cached
+  link is checked again before the redirect. This is what fixes the legacy
+  client's **"Connection to server lost. Touch to retry."** screen when a
+  public instance's media host starts requiring authentication.
 - **`/search?q=...`** is registered as an alias of the existing Innertube search
   handler. The original GData route still works:
   `/feeds/api/videos?q=...`.
@@ -59,7 +65,7 @@ progressive is the reliable path.
 ## Ready-to-install APKs
 
 Download both APKs from the
-[v1.0 release](https://github.com/JoyConYT/YoutubeLocalProxy2012/releases/tag/main):
+[v1.1 release](https://github.com/JoyConYT/YoutubeLocalProxy2012/releases/tag/v1.1):
 
 | File | Package | Built from |
 | --- | --- | --- |
@@ -70,7 +76,7 @@ Checksums (MD5):
 
 ```text
 f1c8afc7e44dcb87257e61ddfb60b5af  youtube_patched_signed.apk
-e31567023f63fae7820054f517584d75  ytproxy_patched_signed.apk
+e2e819a5285cc083788222d89c069405  ytproxy_patched_signed.apk
 ```
 
 Both APKs are signed with a local test key (`ytpatch`). The keystore is not

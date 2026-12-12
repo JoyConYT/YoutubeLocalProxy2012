@@ -129,6 +129,30 @@ public class HttpClient {
     }
 
     /**
+     * True when a media URL answers a one-byte range request with 200 or 206. Some instances in
+     * the public list point their stream links at a host that asks for authentication; such a
+     * link must not be handed to the player, which can only show "connection to server lost".
+     */
+    public static boolean isReachable(String urlStr) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:102.0) Gecko/20100101 Firefox/102.0");
+            conn.setRequestProperty("Range", "bytes=0-0");
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(5000);
+            int status = conn.getResponseCode();
+            return status == HttpURLConnection.HTTP_OK
+                    || status == HttpURLConnection.HTTP_PARTIAL;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /**
      * Downloads bytes {@code start}..{@code end} (inclusive) of a media URL. Used by the
      * experimental muxer; the response bodies are not written to the crash log.
      */

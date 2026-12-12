@@ -1,5 +1,14 @@
 # Changelog
 
+## Fork 1.1 - 2026-12-12
+
+- **Playback survives dead Invidious links.** The proxy now probes an instance's progressive
+  stream with a one-byte range request before using it. An instance whose media host answers
+  401/403 or times out no longer wins the lookup race, and cached links are checked again before
+  a redirect. This fixes the legacy client's **"Connection to server lost. Touch to retry."**
+  screen.
+- Rebuilt `ytproxy_patched_signed.apk` with the probe; the YouTube client APK is unchanged.
+
 ## Fork 1.0 - 2026-12-12
 
 - **YouTube 4.1.23 client patches**: legacy GData and device-registration traffic go to the local
