@@ -233,7 +233,7 @@ public class MostPopularEndpoint implements Endpoint {
             sb.append("    <content type='text'>").append(escapeXml(desc)).append("</content>\n");
             sb.append("    <link rel='alternate' type='text/html' href='http://www.youtube.com/watch?v=")
                     .append(videoId).append("&amp;feature=youtube_gdata'/>\n");
-            sb.append("    <link rel='http://gdata.youtube.com/schemas/2007#video.related'")
+            sb.append("    <link rel='http://127.0.0.1:8080/schemas/2007#video.related'")
                     .append(" href='__BASE_URL__/feeds/api/videos/")
                     .append(escapeXml(videoId)).append("/related'/>\n");
             sb.append("    <link rel='http://gdata.youtube.com/schemas/2007#mobile' type='text/html'")

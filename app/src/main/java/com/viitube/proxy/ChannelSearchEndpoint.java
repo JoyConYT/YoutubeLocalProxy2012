@@ -129,16 +129,16 @@ public class ChannelSearchEndpoint implements Endpoint {
                 .append("<link rel='self' type='application/atom+xml' href='").append(userUrl).append("'/>")
                 .append("<author><name>").append(safeName).append("</name><uri>")
                 .append(userUrl).append("</uri><yt:userId>").append(safeId).append("</yt:userId></author>")
-                .append("<gd:feedLink rel='http://gdata.youtube.com/schemas/2007#user.uploads' href='")
+                .append("<gd:feedLink rel='http://127.0.0.1:8080/schemas/2007#user.uploads' href='")
                 .append(userUrl).append("/uploads' countHint='").append(XmlUtil.escape(videos)).append("'/>")
-                .append("<gd:feedLink rel='http://gdata.youtube.com/schemas/2007#user.playlists' href='")
+                .append("<gd:feedLink rel='http://127.0.0.1:8080/schemas/2007#user.playlists' href='")
                 .append(userUrl).append("/playlists'/>")
                 .append("<yt:username display='").append(safeName).append("'>").append(safeId)
                 .append("</yt:username><yt:channelId>").append(safeId).append("</yt:channelId>")
                 .append("<yt:statistics subscriberCount='").append(XmlUtil.escape(subscribers))
                 .append("' videoWatchCount='0' viewCount='0' totalUploadViews='0'/>")
                 .append("<yt:channelStatistics subscriberCount='").append(XmlUtil.escape(subscribers))
-                .append("' viewCount='0'/>");
+                .append("' viewCount='0' totalUploadViewCount='0'/>");
         if (!thumbnail.isEmpty()) {
             xml.append("<media:thumbnail url='").append(XmlUtil.escape(thumbnail)).append("'/>");
         }

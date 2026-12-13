@@ -2453,7 +2453,7 @@ public class InnertubeEndpoint implements Endpoint {
             .append("<updated>").append(XmlUtil.escape(toAtomDate(video.published))).append("</updated>")
             .append("<title type='text'>").append(safeTitle).append("</title>")
                 .append("<content type='text'>").append(safeDescription).append("</content>")
-            .append("<link rel='http://gdata.youtube.com/schemas/2007#video.related' href='")
+            .append("<link rel='http://127.0.0.1:8080/schemas/2007#video.related' href='")
             .append(XmlUtil.escape(videoUrl)).append("/related'/>")
             .append("<author><name>").append(safeChannel).append("</name><uri>")
             .append(XmlUtil.escape(baseUrl)).append("/feeds/api/users/").append(safeChannelId)

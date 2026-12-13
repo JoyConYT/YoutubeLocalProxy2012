@@ -1,5 +1,22 @@
 # Changelog
 
+## Fork 1.2 - 2026-12-13
+
+- **Signing in works again.** The patched client no longer rewrites the local proxy's
+  `http://127.0.0.1:8080` URIs to `https://127.0.0.1:8080`, so the account token and the
+  signed-in menus (including **Sign out**) work.
+- **Channel pages show real statistics.** Subscriber, total-view and upload counts are parsed
+  from the new schema host, and the **Related videos** tab loads again.
+- **Signed-in subscription screens are filled from the real web session.** The proxy serves
+  `/feeds/api/users/default/subscriptions` (paged, 104 channels), the Channel Feed river
+  (`/feeds/api/users/default/river`), and `/feeds/api/users/default/newsubscriptionvideos`.
+  The activity feed now gives every event its own `yt:groupId`, so the client shows all 18
+  events instead of only the first.
+- **Categories document.** `/schemas/2007/categories.cat` answers with the legacy
+  `app:categories` document the client expects.
+- Both APKs were rebuilt and tested together; the client keeps the same signing key, so
+  `adb install -r` preserves app data.
+
 ## Fork 1.1 - 2026-12-12
 
 - **Playback survives dead Invidious links.** The proxy now probes an instance's progressive

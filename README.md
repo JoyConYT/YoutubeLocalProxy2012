@@ -25,6 +25,8 @@ The bundled APKs are built from **YouTube Proxy 0.5** and the classic
   survives URI parsing.
 - Device registration goes to
   `http://127.0.0.1:8080/youtube/accounts/registerDevice`.
+- The GData request builder no longer upgrades the local proxy URI to `https`,
+  so signing in, the account menu, and the signed-in feeds all work.
 - `targetSdkVersion` is raised to 24 and `android:usesCleartextTraffic="true"`
   is set, so HTTP to localhost is allowed on modern Android.
 - In-app search is fixed: the `android.app.default_searchable` component is now
@@ -46,6 +48,15 @@ The bundled APKs are built from **YouTube Proxy 0.5** and the classic
   link is checked again before the redirect. This is what fixes the legacy
   client's **"Connection to server lost. Touch to retry."** screen when a
   public instance's media host starts requiring authentication.
+- **Signed-in account feeds.** Using the proxy's real web cookie session, the
+  proxy serves the account's subscriptions
+  (`/feeds/api/users/default/subscriptions`, paged), the Channel Feed activity
+  river (`/feeds/api/users/default/river`), and
+  `/feeds/api/users/default/newsubscriptionvideos`. Every river event carries
+  its own `yt:groupId`, so the client lists all of the events rather than just
+  the first.
+- **Legacy categories document.** `/schemas/2007/categories.cat` returns the
+  `app:categories` Atom service document with the YouTube category terms.
 - **`/search?q=...`** is registered as an alias of the existing Innertube search
   handler. The original GData route still works:
   `/feeds/api/videos?q=...`.
@@ -65,7 +76,7 @@ progressive is the reliable path.
 ## Ready-to-install APKs
 
 Download both APKs from the
-[v1.1 release](https://github.com/JoyConYT/YoutubeLocalProxy2012/releases/tag/v1.1):
+[v1.2 release](https://github.com/JoyConYT/YoutubeLocalProxy2012/releases/tag/v1.2):
 
 | File | Package | Built from |
 | --- | --- | --- |
@@ -75,8 +86,8 @@ Download both APKs from the
 Checksums (MD5):
 
 ```text
-f1c8afc7e44dcb87257e61ddfb60b5af  youtube_patched_signed.apk
-e2e819a5285cc083788222d89c069405  ytproxy_patched_signed.apk
+132d7f9662d6136ea8f622da758dceff  youtube_patched_signed.apk
+e462bd747aec31f32e3fbc65c46247d0  ytproxy_patched_signed.apk
 ```
 
 Both APKs are signed with a local test key (`ytpatch`). The keystore is not
@@ -185,6 +196,14 @@ proxy listening on port `8080`:
   keyboard, and results show thumbnails, channels, ages, and view counts.
 - `/search` returns `application/atom+xml` with the same entries as the legacy
   `/feeds/api/videos?q=` route.
+- Signing in works, the account menu shows **Sign out**, the account page shows
+  the signed-in address, and channel pages show subscriber, view and upload
+  counts.
+- The guide lists the account's subscribed channels; the Channel Feed shows all
+  events from the subscription river, with working thumbnails, durations and
+  titles. The subscriptions feed pages correctly through all 104 channels.
+- `/schemas/2007/categories.cat` returns HTTP 200 with the `app:categories`
+  document.
 
 ## Rebuilding the APKs
 
@@ -267,13 +286,18 @@ the Python helper; signing is still done afterwards.
 | YouTube APK | `patches/youtube/AndroidManifest.xml` | `targetSdkVersion 24`, `usesCleartextTraffic="true"`, absolute `default_searchable` component |
 | YouTube APK | `patches/youtube/res/xml/searchable.xml` | suggestion authority → `com.google.android.youtubeoldoldold.SuggestionProvider` |
 | YouTube APK | `patches/youtube/smali/.../GDataRequestFactory.smali` | `https` → `http`; authority → `127.0.0.1:8080` via `encodedAuthority()` |
+| YouTube APK | `patches/youtube/smali/.../GDataRequest.smali` | signed-in requests keep the local `http://127.0.0.1:8080` URI instead of upgrading it to `https` |
 | YouTube APK | `patches/youtube/smali/.../core/b/j.smali` | `registerDevice` URLs → `http://127.0.0.1:8080/youtube/accounts/registerDevice` |
 | Proxy APK | `AndroidManifest.xml` | `usesCleartextTraffic="true"` |
 | Proxy APK | `smali/com/viitube/proxy/VideoRedirectEndpoint.smali` | 360p paths try `InvidiousLookup.progressiveUrl()` before YouTube |
-| Proxy APK | `smali/com/viitube/proxy/ProxyServer.smali` | register `/search` → `InnertubeEndpoint("search")` |
+| Proxy APK | `smali/com/viitube/proxy/ProxyServer.smali` | register `/search`, the account feed routes, and `/schemas/2007/categories.cat` |
+| Proxy APK | `smali/com/viitube/proxy/ChannelEndpoint.smali` | subscriptions, river and new-subscription-videos feeds; per-event `yt:groupId` |
+| Proxy APK | `smali/com/viitube/proxy/CategoriesDocumentEndpoint.smali` | legacy `app:categories` document |
 | Proxy APK | `assets/config.json` | baked `playback_mode` and `invidious_instance` defaults |
 | Proxy APK | `resources.arsc` | stored uncompressed and 4-byte aligned before signing |
-| Proxy source | `app/src/main/java/com/viitube/proxy/ProxyServer.java` | `/search` route |
+| Proxy source | `app/src/main/java/com/viitube/proxy/ProxyServer.java` | `/search`, account feed and categories routes |
+| Proxy source | `app/src/main/java/com/viitube/proxy/ChannelEndpoint.java` | subscriptions, river and new-subscription-videos feeds |
+| Proxy source | `app/src/main/java/com/viitube/proxy/CategoriesDocumentEndpoint.java` | legacy `app:categories` document |
 | Proxy source | `app/src/main/java/com/viitube/proxy/VideoRedirectEndpoint.java` | 360p prefers the Invidious progressive file |
 | Proxy source | `app/src/main/AndroidManifest.xml` | `usesCleartextTraffic="true"` |
 | Proxy source | `app/src/main/assets/config.json` | baked `playback_mode` and `invidious_instance` defaults |

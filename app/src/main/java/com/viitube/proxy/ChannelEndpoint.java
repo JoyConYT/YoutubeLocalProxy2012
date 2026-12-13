@@ -68,6 +68,22 @@ public class ChannelEndpoint implements Endpoint {
             return cachedActivity(channelId, baseUrl, config, context);
         }
 
+        if ("subscriptions".equals(mode)) {
+            int startIndex = parsePositiveInt(session.getParms().get("start-index"), 1, 1000);
+            int maxResults = parsePositiveInt(session.getParms().get("max-results"), 18, 50);
+            return response(subscriptionsFeed(baseUrl, startIndex, maxResults, config));
+        }
+
+        if ("river".equals(mode)) {
+            int maxResults = parsePositiveInt(session.getParms().get("max-results"), 18, 50);
+            return response(accountRiverFeed(baseUrl, maxResults, config, context));
+        }
+
+        if ("newsubscriptionvideos".equals(mode)) {
+            int maxResults = parsePositiveInt(session.getParms().get("max-results"), 18, 50);
+            return response(accountNewSubscriptionVideos(baseUrl, maxResults, config, context));
+        }
+
         if ("playlists".equals(mode)) {
             int startIndex = parsePositiveInt(session.getParms().get("start-index"), 1, 1000);
             int maxResults = parsePositiveInt(session.getParms().get("max-results"), 25, 50);
@@ -83,11 +99,11 @@ public class ChannelEndpoint implements Endpoint {
         if ("channel".equals(mode)) {
             // Profiles are requested often (search results, video pages) and change slowly;
             // the browse response behind them is large, so the finished entry is cached.
-            java.io.File cache = HttpClient.cacheFile(context.getCacheDir(), "channel_entry_v2",
+            java.io.File cache = HttpClient.cacheFile(context.getCacheDir(), "channel_entry_v3",
                     channelId + "_" + host(session));
             if (HttpClient.isFresh(cache, 60L * 60 * 1000)) return response(HttpClient.readFile(cache));
             JSONObject browse = fetchBrowse(resolveChannelId(channelId, config), mode, config);
-            String entry = channelEntry(browse, channelId, baseUrl);
+            String entry = channelEntry(browse, channelId, baseUrl, config);
             HttpClient.writeFile(cache, entry);
             return response(entry);
         }
@@ -338,20 +354,123 @@ public class ChannelEndpoint implements Endpoint {
                     .append("<updated>").append(timestamp).append("</updated>")
                     .append("<category scheme='http://schemas.google.com/g/2005#kind' term='")
                     .append("http://gdata.youtube.com/schemas/2007#userEvent'/>")
-                    .append("<category scheme='http://gdata.youtube.com/schemas/2007/userevents.cat' term='video_uploaded'/>")
+                    .append("<category scheme='http://127.0.0.1:8080/schemas/2007/userevents.cat' term='video_uploaded'/>")
                     .append("<title>").append(XmlUtil.escape(video.title)).append("</title>")
                     .append("<yt:videoid>").append(id).append("</yt:videoid>")
                     .append("<yt:username>").append(XmlUtil.escape(name)).append("</yt:username>")
-                    .append("<yt:groupId>0</yt:groupId>")
+                    .append("<yt:groupId>").append(id).append("</yt:groupId>")
                     .append("<author><name>").append(XmlUtil.escape(name)).append("</name><uri>")
                     .append(safeBase).append("/feeds/api/users/").append(XmlUtil.escape(userId))
                     .append("</uri><yt:userId>").append(XmlUtil.escape(userId)).append("</yt:userId></author>")
-                    .append("<link rel='http://gdata.youtube.com/schemas/2007#video' href='")
+                    .append("<link rel='http://127.0.0.1:8080/schemas/2007#video' href='")
                     .append(safeBase).append("/feeds/api/videos/").append(id).append("'>")
                     .append(InnertubeEndpoint.videoEntry(video, baseUrl))
                     .append("</link></entry>");
         }
         return xml.append("</feed>").toString();
+    }
+
+    /**
+     * One entry of the legacy subscriptions feed: a channel the account follows. The patched
+     * client needs both the UserProfile fields (title, thumbnail, feedLink) and the fields of a
+     * Subscription entry (subscription type category, edit/related links, content src).
+     */
+    private static String profileEntry(String baseUrl, String id, String name, String avatar,
+                                       String updated) {
+        String safeBase = XmlUtil.escape(baseUrl);
+        String safeId = XmlUtil.escape(id);
+        String safeName = XmlUtil.escape(name);
+        StringBuilder xml = new StringBuilder("<entry><id>")
+                .append(safeBase).append("/feeds/api/users/").append(safeId)
+                .append("</id><published>2005-04-15T00:00:00.000Z</published><updated>")
+                .append(updated)
+                .append("</updated>")
+                .append("<category scheme='http://schemas.google.com/g/2005#kind' term='http://gdata.youtube.com/schemas/2007#userProfile'/>")
+                .append("<category scheme='http://127.0.0.1:8080/schemas/2007/subscriptiontypes.cat' term='USER'/>")
+                .append("<title type='text'>").append(safeName).append("</title>")
+                .append("<link rel='alternate' type='text/html' href='https://www.youtube.com/channel/")
+                .append(safeId).append("'/>")
+                .append("<link rel='self' type='application/atom+xml' href='")
+                .append(safeBase).append("/feeds/api/users/").append(safeId).append("?v=2'/>")
+                .append("<link rel='edit' type='application/atom+xml' href='")
+                .append(safeBase).append("/feeds/api/users/").append(safeId).append("/subscriptions'/>")
+                .append("<link rel='related' type='application/atom+xml' href='")
+                .append(safeBase).append("/feeds/api/users/").append(safeId).append("'/>")
+                .append("<content type='application/atom+xml' src='")
+                .append(safeBase).append("/feeds/api/users/").append(safeId).append("/uploads'/>")
+                .append("<author><name>").append(safeName).append("</name><uri>")
+                .append(safeBase).append("/feeds/api/users/").append(safeId)
+                .append("</uri><yt:userId>").append(safeId).append("</yt:userId></author>")
+                .append("<gd:feedLink rel='http://gdata.youtube.com/schemas/2007#user.uploads' href='")
+                .append(safeBase).append("/feeds/api/users/").append(safeId)
+                .append("/uploads' countHint='0'/>");
+        if (avatar != null && !avatar.isEmpty()) {
+            xml.append("<media:thumbnail url='").append(XmlUtil.escape(avatar)).append("'/>");
+        }
+        return xml.append("<yt:channelId>").append(safeId).append("</yt:channelId>")
+                .append("<yt:username display='").append(safeName).append("'>")
+                .append(safeId).append("</yt:username></entry>").toString();
+    }
+
+    /** /feeds/api/users/default/subscriptions: the account's followed channels as profiles. */
+    private static String subscriptionsFeed(String baseUrl, int startIndex, int maxResults,
+                                            Config config) {
+        List<String[]> channels = InnertubeEndpoint.subscribedChannels(config);
+        int total = channels.size();
+        int from = Math.min(Math.max(startIndex - 1, 0), total);
+        int to = Math.min(from + maxResults, total);
+        String updated = InnertubeEndpoint.utcNow();
+        String safeBase = XmlUtil.escape(baseUrl);
+        String feedId = safeBase + "/feeds/api/users/default/subscriptions";
+        StringBuilder xml = new StringBuilder("<?xml version='1.0' encoding='UTF-8'?>")
+                .append("<feed xmlns='http://www.w3.org/2005/Atom'")
+                .append(" xmlns:openSearch='http://a9.com/-/spec/opensearch/1.1/'")
+                .append(" xmlns:gd='http://schemas.google.com/g/2005'")
+                .append(" xmlns:yt='http://gdata.youtube.com/schemas/2007'")
+                .append(" xmlns:media='http://search.yahoo.com/mrss/'>")
+                .append("<id>").append(feedId).append("</id>")
+                .append("<updated>").append(updated).append("</updated>")
+                .append("<category scheme='http://schemas.google.com/g/2005#kind' term='http://gdata.youtube.com/schemas/2007#userProfile'/>")
+                .append("<title type='text'>Subscriptions</title>")
+                .append("<logo>http://www.youtube.com/img/pic_youtubelogo_123x63.gif</logo>")
+                .append("<author><name>YouTube</name><uri>http://www.youtube.com/</uri></author>")
+                .append("<openSearch:totalResults>").append(total).append("</openSearch:totalResults>")
+                .append("<openSearch:startIndex>").append(startIndex).append("</openSearch:startIndex>")
+                .append("<openSearch:itemsPerPage>").append(to - from).append("</openSearch:itemsPerPage>");
+        if (to < total) {
+            xml.append("<link rel='next' type='application/atom+xml' href='").append(feedId)
+                    .append("?start-index=").append(to + 1).append("&amp;max-results=")
+                    .append(maxResults).append("'/>");
+        }
+        for (int i = from; i < to; i++) {
+            String[] channel = channels.get(i);
+            String id = channel.length > 0 ? channel[0] : "";
+            String name = channel.length > 1 ? channel[1] : id;
+            String avatar = channel.length > 2 ? channel[2] : "";
+            xml.append(profileEntry(baseUrl, id, name, avatar, updated));
+        }
+        return xml.append("</feed>").toString();
+    }
+
+    /** /feeds/api/users/default/river: the account's subscription activity as user events. */
+    private static String accountRiverFeed(String baseUrl, int maxResults, Config config,
+                                           Context context) throws Exception {
+        List<InnertubeEndpoint.Video> videos =
+                InnertubeEndpoint.accountFeed("FEsubscriptions", maxResults, config);
+        InnertubeEndpoint.enrichVideos(videos, config, context);
+        videos = InnertubeEndpoint.completeFeedVideos(videos);
+        return activityFeed(videos, "Subscriptions", "", baseUrl);
+    }
+
+    /** /feeds/api/users/default/newsubscriptionvideos: the same videos as a plain video feed. */
+    private static String accountNewSubscriptionVideos(String baseUrl, int maxResults,
+                                                       Config config, Context context)
+            throws Exception {
+        List<InnertubeEndpoint.Video> videos =
+                InnertubeEndpoint.accountFeed("FEsubscriptions", maxResults, config);
+        InnertubeEndpoint.enrichVideos(videos, config, context);
+        String feedId = baseUrl + "/feeds/api/users/default/newsubscriptionvideos";
+        return InnertubeEndpoint.buildFeed(videos, "New subscription videos", feedId, baseUrl);
     }
 
     /** Channel page details shared by the GData profile entry and the protobuf channel page. */
@@ -624,14 +743,17 @@ public class ChannelEndpoint implements Endpoint {
         return last == null ? "" : last.optString("url", "");
     }
 
-    private static String channelEntry(JSONObject root, String requestedId, String baseUrl) {
+    private static String channelEntry(JSONObject root, String requestedId, String baseUrl,
+                                       Config config) {
         ChannelInfo info = readChannelInfo(root, requestedId);
+        loadAbout(info, config);
         String id = info.id;
         String name = info.name;
         String description = info.description;
         String avatar = info.avatar;
         String subscriberCount = info.subscribers;
         String uploadsCount = info.uploads;
+        String channelViews = numericCount(info.views);
         String now = InnertubeEndpoint.utcNow();
         String safeId = XmlUtil.escape(id);
         String safeName = XmlUtil.escape(name);
@@ -664,13 +786,16 @@ public class ChannelEndpoint implements Endpoint {
         xml.append("<yt:maxUploadDuration seconds='0'/>")
                 .append("<yt:statistics lastWebAccess='").append(now)
                 .append("' subscriberCount='").append(XmlUtil.escape(numericCount(subscriberCount)))
-                .append("' videoWatchCount='0' viewCount='0' totalUploadViews='0'/>")
+                .append("' videoWatchCount='0' viewCount='").append(XmlUtil.escape(channelViews))
+                .append("' totalUploadViews='").append(XmlUtil.escape(channelViews)).append("'/>")
                 // 5.x apps read the channel id from the profile (subscribe button, channel page:
                 // /feeds/api/channels/ID) and crash on an empty one; the channel parser reads
                 // the subscriber count from yt:channelStatistics.
                 .append("<yt:channelId>").append(safeId).append("</yt:channelId>")
                 .append("<yt:channelStatistics subscriberCount='")
-                .append(XmlUtil.escape(numericCount(subscriberCount))).append("' viewCount='0'/>");
+                .append(XmlUtil.escape(numericCount(subscriberCount))).append("' viewCount='")
+                .append(XmlUtil.escape(channelViews)).append("' totalUploadViewCount='")
+                .append(XmlUtil.escape(channelViews)).append("'/>");
         if (!avatar.isEmpty()) xml.append("<media:thumbnail url='").append(XmlUtil.escape(avatar)).append("'/>");
         xml.append("<yt:username display='").append(safeName).append("'>").append(safeId)
                 .append("</yt:username></entry>");
@@ -1336,7 +1461,7 @@ public class ChannelEndpoint implements Endpoint {
 
     private static void appendFeedLink(StringBuilder xml, String baseUrl, String channelId,
                                        String path, String relation, String count, boolean countHint) {
-        xml.append("<gd:feedLink rel='http://gdata.youtube.com/schemas/2007#")
+        xml.append("<gd:feedLink rel='http://127.0.0.1:8080/schemas/2007#")
                 .append(relation).append("' href='").append(baseUrl).append("/feeds/api/users/")
                 .append(channelId).append("/").append(path).append("'");
         if (countHint) xml.append(" countHint='").append(XmlUtil.escape(count)).append("'");

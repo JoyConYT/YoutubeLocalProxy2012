@@ -12,6 +12,9 @@ What they change:
 - `res/xml/searchable.xml` — suggestion authority changed to match the renamed package.
 - `smali/.../GDataRequestFactory.smali` — all legacy GData traffic goes to
   `http://127.0.0.1:8080`, with the authority set through `encodedAuthority()`.
+- `smali/.../GDataRequest.smali` — signed-in requests keep the local
+  `http://` URI instead of rewriting it to `https://`, which used to break the
+  account login and the signed-in feeds.
 - `smali/.../core/b/j.smali` — device registration goes to
   `http://127.0.0.1:8080/youtube/accounts/registerDevice`.
 

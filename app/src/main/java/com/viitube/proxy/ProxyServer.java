@@ -100,6 +100,7 @@ public class ProxyServer extends NanoHTTPD {
         register("/feeds/api/charts/live/events/live_now", new LiveEventsEndpoint());
         register("/feeds/api/videoCategories", new VideoCategoriesEndpoint());
         register("/feeds/api/videos/categories", new VideoCategoriesEndpoint());
+        register("/schemas/2007/categories.cat", new CategoriesDocumentEndpoint());
         register("/feeds/api/channels", new ChannelSearchEndpoint());
         register("/feeds/api/channels/*", new ChannelEndpoint("channel"));
         register("/feeds/api/videos", new InnertubeEndpoint("search"));
@@ -117,6 +118,9 @@ public class ProxyServer extends NanoHTTPD {
         register("/feeds/api/users/*/playlists/*", new PlaylistEndpoint(true));
         register("/feeds/api/users/*/activity", new ChannelEndpoint("activity"));
         register("/feeds/api/users/*/events", new ChannelEndpoint("activity"));
+        register("/feeds/api/users/*/subscriptions", new ChannelEndpoint("subscriptions"));
+        register("/feeds/api/users/*/river", new ChannelEndpoint("river"));
+        register("/feeds/api/users/*/newsubscriptionvideos", new ChannelEndpoint("newsubscriptionvideos"));
         register("/feeds/api/events", new ChannelEndpoint("events"));
         register("/feeds/api/users/*", new ChannelEndpoint("channel"));
         register("/feeds/api/playlists/*", new PlaylistEndpoint());
